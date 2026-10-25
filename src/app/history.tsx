@@ -1,16 +1,24 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   FlatList,
   Linking,
   Modal,
+  Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { db } from '../../database/db';
+import {
+  exportSalesToCsv,
+  exportInventoryToCsv,
+  exportFullDatabaseBackup,
+  restoreDatabaseFromFile,
+} from '../utils/backup';
 
 interface Transaction {
   id: number;
@@ -47,6 +55,23 @@ export default function HistoryScreen() {
     total: number;
     itemCount: number;
   } | null>(null);
+
+  // State Ekspor & Backup
+  const [backupModalVisible, setBackupModalVisible] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const [feedbackModal, setFeedbackModal] = useState<{
+    visible: boolean;
+    type: 'success' | 'warning' | 'error' | 'info';
+    title: string;
+    subtitle?: string;
+    message: string;
+    details?: { label: string; value: string; color?: string }[];
+  }>({
+    visible: false,
+    type: 'success',
+    title: '',
+    message: '',
+  });
 
   // State Filter & Pemilih Bulan
   const [filterType, setFilterType] = useState<'today' | 'month' | 'all'>('today');
@@ -258,6 +283,170 @@ export default function HistoryScreen() {
     }
   };
 
+  const handleExportSales = async () => {
+    if (displayedTransactions.length === 0) {
+      setFeedbackModal({
+        visible: true,
+        type: 'warning',
+        title: 'Tidak Ada Transaksi',
+        subtitle: 'Laporan Penjualan',
+        message: 'Tidak ada data transaksi pada periode yang dipilih untuk diekspor.',
+      });
+      return;
+    }
+
+    try {
+      setIsExporting(true);
+      const periodName =
+        filterType === 'today'
+          ? 'Hari_Ini'
+          : filterType === 'month'
+          ? selectedMonth
+          : 'Semua_Periode';
+
+      const res = await exportSalesToCsv(displayedTransactions, periodName);
+      setBackupModalVisible(false);
+
+      setTimeout(() => {
+        setFeedbackModal({
+          visible: true,
+          type: 'success',
+          title: 'Laporan Penjualan Berhasil Diekspor!',
+          subtitle: 'File Excel / CSV siap dibuka atau dibagikan.',
+          message: res.filename,
+          details: [
+            { label: 'Jumlah Transaksi', value: `${res.totalRows} nota` },
+            { label: 'Total Omset', value: `Rp ${totalOmset.toLocaleString('id-ID')}`, color: '#16a34a' },
+            { label: 'Total Laba Bersih', value: `+Rp ${totalProfit.toLocaleString('id-ID')}`, color: '#2563eb' },
+          ],
+        });
+      }, 300);
+    } catch (err: any) {
+      setFeedbackModal({
+        visible: true,
+        type: 'error',
+        title: 'Gagal Ekspor Laporan',
+        subtitle: 'Terjadi kendala sistem',
+        message: err?.message || 'Tidak dapat membuat file laporan.',
+      });
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleExportInventory = async () => {
+    try {
+      setIsExporting(true);
+      const res = await exportInventoryToCsv();
+      setBackupModalVisible(false);
+
+      setTimeout(() => {
+        setFeedbackModal({
+          visible: true,
+          type: 'success',
+          title: 'Katalog Stok Berhasil Diekspor!',
+          subtitle: 'Daftar stok siap dicetak untuk audit / stock opname toko.',
+          message: res.filename,
+          details: [
+            { label: 'Total Barang Terdaftar', value: `${res.totalProducts} produk` },
+            { label: 'Format Dokumen', value: 'Excel / CSV UTF-8' },
+          ],
+        });
+      }, 300);
+    } catch (err: any) {
+      setFeedbackModal({
+        visible: true,
+        type: 'error',
+        title: 'Gagal Ekspor Stok',
+        subtitle: 'Terjadi kendala sistem',
+        message: err?.message || 'Tidak dapat membuat katalog stok.',
+      });
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleFullBackup = async () => {
+    try {
+      setIsExporting(true);
+      const res = await exportFullDatabaseBackup();
+      setBackupModalVisible(false);
+
+      setTimeout(() => {
+        setFeedbackModal({
+          visible: true,
+          type: 'success',
+          title: 'Cadangan Penuh Berhasil Dibuat!',
+          subtitle: 'Simpan file ini di Google Drive atau kirim ke WhatsApp Anda.',
+          message: res.filename,
+          details: [
+            { label: 'Master Produk', value: `${res.stats.products} barang` },
+            { label: 'Nota Transaksi', value: `${res.stats.transactions} transaksi` },
+            { label: 'Rincian Penjualan', value: `${res.stats.items} item` },
+          ],
+        });
+      }, 300);
+    } catch (err: any) {
+      setFeedbackModal({
+        visible: true,
+        type: 'error',
+        title: 'Gagal Cadangkan Database',
+        subtitle: 'Terjadi kendala sistem',
+        message: err?.message || 'Tidak dapat membuat file cadangan JSON.',
+      });
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleRestoreDatabase = async () => {
+    setBackupModalVisible(false);
+    try {
+      setIsExporting(true);
+      const res = await restoreDatabaseFromFile();
+
+      if (res.success && res.stats) {
+        loadHistory();
+        setTimeout(() => {
+          setFeedbackModal({
+            visible: true,
+            type: 'success',
+            title: 'Data Berhasil Dipulihkan!',
+            subtitle: 'Seluruh database telah diperbarui dari file cadangan.',
+            message: 'Database lokal telah tersinkronisasi.',
+            details: [
+              { label: 'Produk Dipulihkan', value: `${res.stats?.products} barang` },
+              { label: 'Transaksi Masuk', value: `${res.stats?.transactions} nota` },
+              { label: 'Rincian Item', value: `${res.stats?.items} baris` },
+            ],
+          });
+        }, 300);
+      } else if (!res.success && res.message !== 'Pemilihan file dibatalkan.') {
+        setTimeout(() => {
+          setFeedbackModal({
+            visible: true,
+            type: 'error',
+            title: 'Gagal Memulihkan Data',
+            subtitle: 'Format file tidak sesuai',
+            message: res.message,
+          });
+        }, 300);
+      }
+    } catch (err: any) {
+      setTimeout(() => {
+        setFeedbackModal({
+          visible: true,
+          type: 'error',
+          title: 'Gagal Restore',
+          subtitle: 'Terjadi kendala sistem',
+          message: err?.message || 'Tidak dapat membaca file cadangan.',
+        });
+      }, 300);
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   const formatDateTime = (dateStr: string) => {
     const d = parseTrxDate(dateStr);
     return d.toLocaleString('id-ID', {
@@ -271,7 +460,22 @@ export default function HistoryScreen() {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>📊 Laporan Keuangan & Riwayat</Text>
+      {/* HEADER & TOMBOL EKSPOR / BACKUP */}
+      <View style={styles.headerRow}>
+        <View style={{ flex: 1, paddingRight: 8 }}>
+          <Text style={styles.title}>📊 Laporan Keuangan & Riwayat</Text>
+          <Text style={styles.headerSubtitle}>Pembukuan & cadangan data warung</Text>
+        </View>
+
+        <TouchableOpacity
+          style={styles.backupHeaderBtn}
+          onPress={() => setBackupModalVisible(true)}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.backupHeaderIcon}>📥</Text>
+          <Text style={styles.backupHeaderBtnText}>Ekspor / Backup</Text>
+        </TouchableOpacity>
+      </View>
 
       {/* FILTER TOMBOL HARI INI / BULAN / SEMUA */}
       <View style={styles.filterRow}>
@@ -753,6 +957,212 @@ export default function HistoryScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* ============================================================== */}
+      {/* MODAL PUSAT EKSPOR & BACKUP DATABASE (FINTECH STYLE)           */}
+      {/* ============================================================== */}
+      <Modal visible={backupModalVisible} transparent animationType="fade">
+        <View style={styles.confirmOverlay}>
+          <View style={styles.backupCard}>
+            <View style={styles.backupHeaderRow}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <View style={styles.backupIconCircle}>
+                  <Text style={{ fontSize: 24 }}>📥</Text>
+                </View>
+                <View>
+                  <Text style={styles.backupTitle}>Pusat Ekspor & Cadangan</Text>
+                  <Text style={styles.backupSubtitle}>Simpan ke Excel atau cadangkan ke Google Drive</Text>
+                </View>
+              </View>
+
+              <TouchableOpacity
+                onPress={() => setBackupModalVisible(false)}
+                style={styles.backupCloseBtn}
+              >
+                <Text style={styles.backupCloseBtnText}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.divider} />
+
+            {isExporting ? (
+              <View style={styles.loadingBox}>
+                <ActivityIndicator size="large" color="#16a34a" />
+                <Text style={styles.loadingText}>Sedang menyiapkan file dokumen...</Text>
+              </View>
+            ) : (
+              <View style={styles.backupOptionsList}>
+                {/* Opsi 1: Laporan Penjualan Excel / CSV */}
+                <TouchableOpacity
+                  style={styles.backupOptionCard}
+                  onPress={handleExportSales}
+                  activeOpacity={0.7}
+                >
+                  <View style={[styles.backupOptionIconBox, { backgroundColor: '#dcfce7' }]}>
+                    <Text style={{ fontSize: 22 }}>📊</Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Text style={styles.backupOptionTitle}>Laporan Penjualan</Text>
+                      <View style={[styles.formatBadge, { backgroundColor: '#dcfce7' }]}>
+                        <Text style={[styles.formatBadgeText, { color: '#166534' }]}>Excel / CSV</Text>
+                      </View>
+                    </View>
+                    <Text style={styles.backupOptionDesc}>
+                      Ekspor {displayedTransactions.length} nota ({filterType === 'today' ? 'Hari Ini' : filterType === 'month' ? currentMonthLabel : 'Semua Periode'}) lengkap dengan omset, modal & laba.
+                    </Text>
+                  </View>
+                  <Text style={styles.backupChevron}>➔</Text>
+                </TouchableOpacity>
+
+                {/* Opsi 2: Katalog & Sisa Stok Excel / CSV */}
+                <TouchableOpacity
+                  style={styles.backupOptionCard}
+                  onPress={handleExportInventory}
+                  activeOpacity={0.7}
+                >
+                  <View style={[styles.backupOptionIconBox, { backgroundColor: '#e0f2fe' }]}>
+                    <Text style={{ fontSize: 22 }}>📦</Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Text style={styles.backupOptionTitle}>Katalog & Sisa Stok</Text>
+                      <View style={[styles.formatBadge, { backgroundColor: '#e0f2fe' }]}>
+                        <Text style={[styles.formatBadgeText, { color: '#0369a1' }]}>Excel / CSV</Text>
+                      </View>
+                    </View>
+                    <Text style={styles.backupOptionDesc}>
+                      Daftar semua barang toko, modal, harga jual, dan total aset inventaris untuk stock opname.
+                    </Text>
+                  </View>
+                  <Text style={styles.backupChevron}>➔</Text>
+                </TouchableOpacity>
+
+                {/* Opsi 3: Cadangkan Database Penuh (JSON) */}
+                <TouchableOpacity
+                  style={styles.backupOptionCard}
+                  onPress={handleFullBackup}
+                  activeOpacity={0.7}
+                >
+                  <View style={[styles.backupOptionIconBox, { backgroundColor: '#fef3c7' }]}>
+                    <Text style={{ fontSize: 22 }}>🛡️</Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Text style={styles.backupOptionTitle}>Cadangan Penuh Database</Text>
+                      <View style={[styles.formatBadge, { backgroundColor: '#fef3c7' }]}>
+                        <Text style={[styles.formatBadgeText, { color: '#b45309' }]}>JSON Backup</Text>
+                      </View>
+                    </View>
+                    <Text style={styles.backupOptionDesc}>
+                      Simpan 100% data barang & riwayat ke satu file cadangan aman. Cocok untuk backup berkala.
+                    </Text>
+                  </View>
+                  <Text style={styles.backupChevron}>➔</Text>
+                </TouchableOpacity>
+
+                {/* Opsi 4: Pulihkan Data dari Cadangan (Restore) */}
+                <TouchableOpacity
+                  style={[styles.backupOptionCard, styles.restoreOptionCard]}
+                  onPress={handleRestoreDatabase}
+                  activeOpacity={0.7}
+                >
+                  <View style={[styles.backupOptionIconBox, { backgroundColor: '#f1f5f9' }]}>
+                    <Text style={{ fontSize: 22 }}>♻️</Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Text style={styles.backupOptionTitle}>Pulihkan Data (Restore)</Text>
+                      <View style={[styles.formatBadge, { backgroundColor: '#f1f5f9' }]}>
+                        <Text style={[styles.formatBadgeText, { color: '#475569' }]}>Impor JSON</Text>
+                      </View>
+                    </View>
+                    <Text style={styles.backupOptionDesc}>
+                      Pulihkan data barang & nota penjualan jika Anda berganti HP atau baru menginstal ulang.
+                    </Text>
+                  </View>
+                  <Text style={styles.backupChevron}>➔</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
+            <TouchableOpacity
+              style={styles.backupCancelBtn}
+              onPress={() => setBackupModalVisible(false)}
+            >
+              <Text style={styles.backupCancelBtnText}>Tutup</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ============================================================== */}
+      {/* MODAL HASIL FEEDBACK EKSPOR / RESTORE (FINTECH UI)             */}
+      {/* ============================================================== */}
+      <Modal visible={feedbackModal.visible} transparent animationType="fade">
+        <View style={styles.confirmOverlay}>
+          <View style={styles.successCard}>
+            <View
+              style={[
+                styles.successIconCircle,
+                feedbackModal.type === 'error' && { backgroundColor: '#fee2e2' },
+                feedbackModal.type === 'warning' && { backgroundColor: '#fef3c7' },
+              ]}
+            >
+              <Text style={{ fontSize: 32 }}>
+                {feedbackModal.type === 'success'
+                  ? '✅'
+                  : feedbackModal.type === 'warning'
+                  ? '⚠️'
+                  : feedbackModal.type === 'error'
+                  ? '❌'
+                  : 'ℹ️'}
+              </Text>
+            </View>
+
+            <Text style={styles.successTitle}>{feedbackModal.title}</Text>
+            {feedbackModal.subtitle ? (
+              <Text style={styles.successSubtitle}>{feedbackModal.subtitle}</Text>
+            ) : null}
+
+            {feedbackModal.message ? (
+              <View style={styles.feedbackMessageBox}>
+                <Text style={styles.feedbackMessageText}>{feedbackModal.message}</Text>
+              </View>
+            ) : null}
+
+            {feedbackModal.details && feedbackModal.details.length > 0 ? (
+              <View style={styles.successInfoCard}>
+                {feedbackModal.details.map((d, i) => (
+                  <View key={i} style={styles.confirmInfoRow}>
+                    <Text style={styles.confirmInfoLabel}>{d.label}:</Text>
+                    <Text
+                      style={[
+                        styles.confirmInfoInvoice,
+                        d.color ? { color: d.color, fontWeight: 'bold' } : {},
+                      ]}
+                    >
+                      {d.value}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+
+            <TouchableOpacity
+              style={[
+                styles.btnSuccessDone,
+                feedbackModal.type === 'error' && { backgroundColor: '#dc2626' },
+                feedbackModal.type === 'warning' && { backgroundColor: '#d97706' },
+              ]}
+              onPress={() => setFeedbackModal((prev) => ({ ...prev, visible: false }))}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.btnSuccessDoneText}>Mengerti ✓</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -1225,5 +1635,185 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontWeight: 'bold',
     fontSize: 14,
+  },
+
+  // STYLING HEADER ROW & TOMBOL BACKUP
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  headerSubtitle: {
+    fontSize: 12,
+    color: '#64748b',
+    marginTop: -8,
+  },
+  backupHeaderBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#ffffff',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    elevation: 1,
+    shadowColor: '#000',
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1 },
+  },
+  backupHeaderIcon: {
+    fontSize: 15,
+  },
+  backupHeaderBtnText: {
+    fontSize: 12,
+    fontWeight: 'bold',
+    color: '#0f172a',
+  },
+
+  // STYLING MODAL EKSPOR & BACKUP
+  backupCard: {
+    width: '100%',
+    maxWidth: 420,
+    backgroundColor: '#ffffff',
+    borderRadius: 24,
+    padding: 20,
+    elevation: 10,
+    shadowColor: '#000',
+    shadowOpacity: 0.15,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+  },
+  backupHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  backupIconCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#dcfce7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#bbf7d0',
+  },
+  backupTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#0f172a',
+  },
+  backupSubtitle: {
+    fontSize: 11,
+    color: '#64748b',
+    marginTop: 2,
+  },
+  backupCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  backupCloseBtnText: {
+    fontSize: 14,
+    color: '#64748b',
+    fontWeight: 'bold',
+  },
+  backupOptionsList: {
+    gap: 10,
+    marginVertical: 4,
+  },
+  backupOptionCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 12,
+    borderRadius: 16,
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  restoreOptionCard: {
+    backgroundColor: '#ffffff',
+    borderStyle: 'dashed',
+    borderColor: '#cbd5e1',
+  },
+  backupOptionIconBox: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  backupOptionTitle: {
+    fontSize: 13,
+    fontWeight: 'bold',
+    color: '#0f172a',
+  },
+  formatBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  formatBadgeText: {
+    fontSize: 9,
+    fontWeight: 'bold',
+  },
+  backupOptionDesc: {
+    fontSize: 11,
+    color: '#64748b',
+    marginTop: 2,
+    lineHeight: 15,
+  },
+  backupChevron: {
+    fontSize: 14,
+    color: '#94a3b8',
+    fontWeight: 'bold',
+  },
+  loadingBox: {
+    paddingVertical: 32,
+    alignItems: 'center',
+    gap: 12,
+  },
+  loadingText: {
+    fontSize: 13,
+    color: '#475569',
+    fontWeight: '600',
+  },
+  backupCancelBtn: {
+    width: '100%',
+    paddingVertical: 12,
+    alignItems: 'center',
+    marginTop: 12,
+    borderRadius: 12,
+    backgroundColor: '#f1f5f9',
+  },
+  backupCancelBtnText: {
+    fontSize: 13,
+    color: '#64748b',
+    fontWeight: 'bold',
+  },
+
+  // STYLING FEEDBACK MODAL
+  feedbackMessageBox: {
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 12,
+    width: '100%',
+  },
+  feedbackMessageText: {
+    fontSize: 11,
+    color: '#334155',
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    textAlign: 'center',
   },
 });
