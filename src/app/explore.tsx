@@ -15,6 +15,7 @@ import {
   View,
 } from 'react-native';
 import { db } from '../../database/db';
+import { uploadProductsToCloud } from '../utils/sync';
 
 export const CATEGORIES = [
   'Umum',
@@ -143,6 +144,7 @@ export default function InventoryScreen() {
   useFocusEffect(
     useCallback(() => {
       loadProducts();
+      uploadProductsToCloud().catch((e) => console.log('Silent product cloud sync offline:', e.message));
     }, [])
   );
 
@@ -332,6 +334,7 @@ export default function InventoryScreen() {
       resetAddForm();
       setAddModalVisible(false);
       loadProducts();
+      uploadProductsToCloud().catch((e) => console.log('Silent product cloud sync offline:', e.message));
 
       setTimeout(() => {
         setNoticeModal({
@@ -473,6 +476,7 @@ export default function InventoryScreen() {
       const savedName = editName.trim();
       setEditModalVisible(false);
       loadProducts();
+      uploadProductsToCloud().catch((e) => console.log('Silent product cloud sync offline:', e.message));
 
       setTimeout(() => {
         setNoticeModal({
@@ -516,6 +520,7 @@ export default function InventoryScreen() {
       setDeleteModalVisible(false);
       setDeleteProductTarget(null);
       loadProducts();
+      uploadProductsToCloud().catch((e) => console.log('Silent product cloud sync offline:', e.message));
       setTimeout(() => {
         setDeleteSuccessModalVisible(true);
       }, 150);

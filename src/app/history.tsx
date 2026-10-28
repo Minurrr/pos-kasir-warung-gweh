@@ -19,6 +19,7 @@ import {
   exportFullDatabaseBackup,
   restoreDatabaseFromFile,
 } from '../utils/backup';
+import { syncAllData } from '../utils/sync';
 
 interface Transaction {
   id: number;
@@ -440,6 +441,54 @@ export default function HistoryScreen() {
           title: 'Gagal Restore',
           subtitle: 'Terjadi kendala sistem',
           message: err?.message || 'Tidak dapat membaca file cadangan.',
+        });
+      }, 300);
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleCloudSync = async () => {
+    try {
+      setIsExporting(true);
+      const res = await syncAllData();
+      setBackupModalVisible(false);
+
+      setTimeout(() => {
+        if (res.success) {
+          loadHistory();
+          setFeedbackModal({
+            visible: true,
+            type: 'success',
+            title: 'Sinkronisasi Cloud Berhasil!',
+            subtitle: 'Data warung tersimpan di Supabase',
+            message: res.message,
+            details: [
+              { label: 'Produk Terunggah', value: `${res.productsUploaded} barang`, color: '#16a34a' },
+              { label: 'Nota Terunggah', value: `${res.transactionsUploaded} nota`, color: '#16a34a' },
+              { label: 'Produk Disinkronkan', value: `${res.productsDownloaded} barang`, color: '#0284c7' },
+              { label: 'Server Cloud', value: 'Singapore (Online)', color: '#16a34a' },
+            ],
+          });
+        } else {
+          setFeedbackModal({
+            visible: true,
+            type: 'error',
+            title: 'Gagal Sinkronisasi Cloud',
+            subtitle: 'Kendala koneksi internet',
+            message: res.error || res.message,
+          });
+        }
+      }, 300);
+    } catch (err: any) {
+      setBackupModalVisible(false);
+      setTimeout(() => {
+        setFeedbackModal({
+          visible: true,
+          type: 'error',
+          title: 'Gagal Sinkronisasi',
+          subtitle: 'Terjadi kendala jaringan',
+          message: err?.message || 'Tidak dapat terhubung ke Supabase.',
         });
       }, 300);
     } finally {
@@ -992,6 +1041,29 @@ export default function HistoryScreen() {
               </View>
             ) : (
               <View style={styles.backupOptionsList}>
+                {/* Opsi Unggulan: Sinkronisasi Cloud (Supabase) */}
+                <TouchableOpacity
+                  style={[styles.backupOptionCard, { borderColor: '#86efac', backgroundColor: '#f0fdf4' }]}
+                  onPress={handleCloudSync}
+                  activeOpacity={0.7}
+                >
+                  <View style={[styles.backupOptionIconBox, { backgroundColor: '#dcfce7' }]}>
+                    <Text style={{ fontSize: 24 }}>☁️</Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <Text style={[styles.backupOptionTitle, { color: '#15803d' }]}>Sinkronkan ke Cloud</Text>
+                      <View style={[styles.formatBadge, { backgroundColor: '#bbf7d0' }]}>
+                        <Text style={[styles.formatBadgeText, { color: '#166534' }]}>Supabase Online</Text>
+                      </View>
+                    </View>
+                    <Text style={styles.backupOptionDesc}>
+                      Unggah produk & transaksi lokal ke database Supabase agar tersimpan aman di cloud & sinkron online.
+                    </Text>
+                  </View>
+                  <Text style={[styles.backupChevron, { color: '#16a34a' }]}>➔</Text>
+                </TouchableOpacity>
+
                 {/* Opsi 1: Laporan Penjualan Excel / CSV */}
                 <TouchableOpacity
                   style={styles.backupOptionCard}

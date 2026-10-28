@@ -15,6 +15,7 @@ import {
   View,
 } from 'react-native';
 import { db } from '../../database/db';
+import { uploadTransactionsToCloud } from '../utils/sync';
 
 const CATEGORIES = [
   'Semua',
@@ -357,6 +358,9 @@ export default function CashierScreen() {
 
       // Buka Modal Sukses Transaksi Modern
       setSuccessModalVisible(true);
+
+      // Sinkronisasi background ke Supabase Cloud jika online
+      uploadTransactionsToCloud().catch((e) => console.log('Silent cloud sync offline:', e.message));
     } catch (error) {
       console.error(error);
       Alert.alert('Gagal', 'Terjadi kesalahan saat memproses transaksi.');
