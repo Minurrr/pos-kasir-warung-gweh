@@ -495,6 +495,7 @@ export default function InventoryScreen() {
         });
       }, 150);
     } catch (error) {
+      console.error('Gagal memperbarui data barang:', error);
       setNoticeModal({
         visible: true,
         type: 'error',
@@ -925,7 +926,7 @@ export default function InventoryScreen() {
               </View>
               <Text style={styles.emptyTitle}>Barang Tidak Ditemukan</Text>
               <Text style={styles.emptySubtitle}>
-                Tidak ada produk yang cocok dengan kata kunci "{searchQuery}" atau filter kategori ini.
+                Tidak ada produk yang cocok dengan kata kunci &quot;{searchQuery}&quot; atau filter kategori ini.
               </Text>
               <TouchableOpacity
                 style={styles.emptyResetBtn}
@@ -1736,7 +1737,7 @@ export default function InventoryScreen() {
 
             <Text style={styles.successTitle}>Barang Berhasil Dihapus!</Text>
             <Text style={styles.successSubtitle}>
-              Produk <Text style={{ fontWeight: 'bold', color: '#0f172a' }}>"{deletedProductName}"</Text> telah dihapus dari inventaris toko Anda.
+              Produk <Text style={{ fontWeight: 'bold', color: '#0f172a' }}>&ldquo;{deletedProductName}&rdquo;</Text> telah dihapus dari inventaris toko Anda.
             </Text>
 
             <TouchableOpacity

@@ -19,10 +19,10 @@ export const initDatabase = () => {
   // Migrasi aman untuk tabel products jika kolom belum ada
   try {
     db.execSync("ALTER TABLE products ADD COLUMN cost_price INTEGER DEFAULT 0;");
-  } catch (e) { }
+  } catch { }
   try {
     db.execSync("ALTER TABLE products ADD COLUMN category TEXT DEFAULT 'Umum';");
-  } catch (e) { }
+  } catch { }
 
   // 2. Tabel Transaksi (Ada discount_amount, total_cost & profit)
   db.execSync(`
@@ -42,16 +42,16 @@ export const initDatabase = () => {
 
   try {
     db.execSync("ALTER TABLE transactions ADD COLUMN payment_method TEXT DEFAULT 'TUNAI';");
-  } catch (e) { }
+  } catch { }
   try {
     db.execSync("ALTER TABLE transactions ADD COLUMN discount_amount INTEGER DEFAULT 0;");
-  } catch (e) { }
+  } catch { }
   try {
     db.execSync("ALTER TABLE transactions ADD COLUMN total_cost INTEGER DEFAULT 0;");
-  } catch (e) { }
+  } catch { }
   try {
     db.execSync("ALTER TABLE transactions ADD COLUMN profit INTEGER DEFAULT 0;");
-  } catch (e) { }
+  } catch { }
 
   // 3. Tabel Rincian Transaksi
   db.execSync(`
@@ -70,7 +70,7 @@ export const initDatabase = () => {
 
   try {
     db.execSync("ALTER TABLE transaction_items ADD COLUMN cost_price INTEGER DEFAULT 0;");
-  } catch (e) { }
+  } catch { }
 
   console.log('Database siap dengan kategori, diskon, modal & laba!');
 };

@@ -2,7 +2,6 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Linking,
   Modal,
@@ -110,13 +109,14 @@ export default function HistoryScreen() {
 
   // Deteksi semua bulan transaksi di database
   const availableMonths = useMemo(() => {
+    const nowDate = new Date();
     const map = new Map<string, { count: number; totalOmset: number; date: Date }>();
 
-    const currentKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const currentKey = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, '0')}`;
     map.set(currentKey, {
       count: 0,
       totalOmset: 0,
-      date: new Date(now.getFullYear(), now.getMonth(), 1),
+      date: new Date(nowDate.getFullYear(), nowDate.getMonth(), 1),
     });
 
     transactions.forEach((t) => {
@@ -219,7 +219,12 @@ export default function HistoryScreen() {
 
     const url = `whatsapp://send?text=${encodeURIComponent(msg)}`;
     Linking.openURL(url).catch(() => {
-      Alert.alert('Gagal Membuka WhatsApp', 'Pastikan WhatsApp sudah terpasang di HP Anda.');
+      setFeedbackModal({
+        visible: true,
+        type: 'warning',
+        title: 'Gagal Membuka WhatsApp',
+        message: 'Pastikan aplikasi WhatsApp sudah terpasang dan aktif di HP Anda.',
+      });
     });
   };
 
@@ -280,7 +285,12 @@ export default function HistoryScreen() {
       }, 150);
     } catch (error) {
       console.error('Gagal menghapus transaksi:', error);
-      Alert.alert('Gagal', 'Terjadi kesalahan saat menghapus transaksi.');
+      setFeedbackModal({
+        visible: true,
+        type: 'error',
+        title: 'Gagal Menghapus Transaksi',
+        message: 'Terjadi kesalahan sistem saat mencoba menghapus transaksi dan mengembalikan stok.',
+      });
     }
   };
 
